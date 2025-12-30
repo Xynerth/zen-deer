@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zen Deer | Sunset Valley</title>
+    <link rel="icon" type="image/x-icon" href="/images/favicon.ico">
+    <style>
+        body { margin: 0; overflow: hidden; background: #2c3e50; font-family: 'Segoe UI', sans-serif; }
+        #ui-layer {
+            position: absolute; top: 20px; left: 20px; color: white;
+            background: rgba(0, 0, 0, 0.3); padding: 15px; border-radius: 12px;
+            backdrop-filter: blur(10px); pointer-events: none; border: 1px solid rgba(255,255,255,0.1);
+        }
+        #inventory { margin-top: 8px; font-weight: bold; color: #ffd700; font-size: 14px; }
+        #music-control {
+            position: absolute; top: 20px; right: 20px;
+            background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white; padding: 10px 20px; border-radius: 20px; cursor: pointer;
+            backdrop-filter: blur(10px); font-size: 14px; transition: 0.3s;
+            z-index: 10;
+        }
+        #music-control:hover { background: rgba(255, 255, 255, 0.2); }
+        
+        /* Added Contact Button Styling */
+        #contact-advertiser {
+            position: absolute; top: 70px; right: 20px;
+            background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white; padding: 8px 15px; border-radius: 20px; cursor: pointer;
+            backdrop-filter: blur(10px); font-size: 12px; transition: 0.3s;
+            z-index: 10; text-decoration: none; display: inline-block;
+        }
+        #contact-advertiser:hover { background: rgba(255, 255, 255, 0.2); }
+
+        #be-kind-msg {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            color: white; font-size: 48px; font-weight: bold; letter-spacing: 8px;
+            text-shadow: 0 0 20px rgba(255,255,255,0.5); pointer-events: none;
+            opacity: 0; transition: opacity 1.5s ease-in-out; z-index: 5;
+            text-align: center; width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <h2 style="margin:0">ZEN DEER</h2>
+        <p style="margin:0; opacity: 0.7;">WASD: Roam • Shift: Sprint • Space: Jump</p>
+        <div id="inventory">Sticks: <span id="deer-count">0</span>/10 | Well: <span id="well-count">0</span>/30</div>
+    </div>
+
+    <button id="music-control">🎵 Play Lo-Fi</button>
+    
+    <a href="mailto:YothonYothon@gmail.com" id="contact-advertiser">📩 Place an Ad</a>
+
+    <div id="be-kind-msg">BE KIND</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // --- AUDIO SETUP ---
+        const musicBtn = document.getElementById('music-control');
+        const listener = new THREE.AudioListener();
+        const sound = new THREE.Audio(listener);
+        const audioLoader = new THREE.AudioLoader();
+
+        let isPlaying = false;
+        let isLoaded = false;
+
+        function toggleMusic() {
+            if (!isLoaded) {
+                musicBtn.innerText = "⌛ Loading Local Audio...";
+                audioLoader.load('lofi-track.mp3', (buffer) => {
+                    sound.setBuffer(buffer);
+                    sound.setLoop(true);
+                    sound.setVolume(0.4);
+                    sound.play();
+                    musicBtn.innerText = "⏸ Pause Music";
+                    isPlaying = true;
+                    isLoaded = true;
+                }, undefined, (err) => {
+                    console.error("Local Load Error. Make sure 'lofi-track.mp3' is in the folder:", err);
+                    musicBtn.innerText = "❌ File Not Found";
+                });
+            } else {
+                if (sound.isPlaying) {
+                    sound.pause();
+                    musicBtn.innerText = "▶️ Resume Music";
+                } else {
+                    sound.play();
+                    musicBtn.innerText = "⏸ Pause Music";
+                }
+            }
+        }
+
+        musicBtn.addEventListener('click', toggleMusic);
+        
+        window.addEventListener('load', () => {
+            toggleMusic();
+        });
+
+        // --- SCENE & ATMOSPHERE ---
+        const scene = new THREE.Scene();
+        const sunsetColor = 0xffa07a;
+        scene.background = new THREE.Color(sunsetColor);
+        scene.fog = new THREE.Fog(sunsetColor, 15, 80);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.add(listener);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xffd700, 1.2);
+        sunLight.position.set(10, 20, -20);
+        sunLight.castShadow = true;
+        scene.add(sunLight);
+
+        // --- CLOUDS SYSTEM ---
+        const clouds = [];
+        const cloudGroup = new THREE.Group();
+        scene.add(cloudGroup);
+
+        function createCloud(x, y, z) {
+            const group = new THREE.Group();
+            const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+            const partCount = 3 + Math.floor(Math.random() * 3);
+            
+            for(let i=0; i<partCount; i++) {
+                const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(2 + Math.random()*2, 0), cloudMat);
+                mesh.position.set(i * 2, Math.random() * 1.5, Math.random() * 1.5);
+                group.add(mesh);
+            }
+            group.position.set(x, y, z);
+            cloudGroup.add(group);
+            clouds.push({ mesh: group, speed: 0.01 + Math.random() * 0.02 });
+        }
+
+        for(let i=0; i<15; i++) {
+            createCloud((Math.random()-0.5)*150, 20 + Math.random()*10, (Math.random()-0.5)*150);
+        }
+
+        // --- SNOW FROM MOUNTAINS ---
+        const snowParticles = [];
+        const snowGeo = new THREE.SphereGeometry(0.08, 4, 4);
+        const snowMatEffect = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
+        
+        function spawnSnowflake() {
+            const snowflake = new THREE.Mesh(snowGeo, snowMatEffect);
+            const angle = Math.random() * Math.PI * 2;
+            const r = 95 + Math.random() * 20;
+            snowflake.position.set(Math.cos(angle) * r, 20 + Math.random() * 10, Math.sin(angle) * r);
+            scene.add(snowflake);
+            snowParticles.push({
+                mesh: snowflake,
+                velY: -0.05 - Math.random() * 0.05,
+                velX: (Math.random() - 0.5) * 0.02
+            });
+        }
+
+        // --- GROUND ---
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#4d6d1d'; ctx.fillRect(0,0,512,512);
+        for(let i=0; i<4000; i++) {
+            ctx.fillStyle = `hsl(${70 + Math.random()*20}, 40%, ${25 + Math.random()*20}%)`;
+            ctx.fillRect(Math.random()*512, Math.random()*512, 2, 4);
+        }
+        const grassTex = new THREE.CanvasTexture(canvas);
+        grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+        grassTex.repeat.set(25, 25);
+
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ map: grassTex }));
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // --- AD BILLBOARD FUNCTION ---
+        function createAdBillboard(x, z) {
+            const adCanvas = document.createElement('canvas');
+            adCanvas.width = 512; adCanvas.height = 128;
+            const adCtx = adCanvas.getContext('2d');
+            adCtx.fillStyle = 'rgba(255,255,255,0.1)';
+            adCtx.fillRect(0,0,512,128);
+            adCtx.strokeStyle = 'rgba(255,255,255,0.5)';
+            adCtx.lineWidth = 10;
+            adCtx.strokeRect(0,0,512,128);
+            adCtx.fillStyle = 'white';
+            adCtx.font = 'bold 40px Segoe UI';
+            adCtx.textAlign = 'center';
+            adCtx.fillText('ADVERTISEMENT SLOT', 256, 75);
+            
+            const adTex = new THREE.CanvasTexture(adCanvas);
+            const adBoard = new THREE.Mesh(
+                new THREE.PlaneGeometry(8, 2),
+                new THREE.MeshBasicMaterial({ map: adTex, transparent: true, side: THREE.DoubleSide })
+            );
+            adBoard.position.set(x, 6, z);
+            // Move slightly inward from the mountain center
+            const dirToCenter = new THREE.Vector3(0, 1.5, 0).sub(adBoard.position).normalize();
+            adBoard.position.add(dirToCenter.multiplyScalar(13));
+            adBoard.lookAt(0, 1.5, 0);
+            scene.add(adBoard);
+        }
+
+        // --- MOUNTAINS ---
+        const mountainMat = new THREE.MeshStandardMaterial({ color: 0x5a5a5a, flatShading: true });
+        const snowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
+        function createMountain(x, z, scale) {
+            const group = new THREE.Group();
+            const mesh = new THREE.Mesh(new THREE.ConeGeometry(15, 30, 4), mountainMat);
+            group.add(mesh);
+            const cap = new THREE.Mesh(new THREE.ConeGeometry(5.1, 10, 4), snowMat);
+            cap.position.y = 10;
+            group.add(cap);
+            group.position.set(x, 10, z);
+            group.scale.set(scale, scale, scale);
+            group.rotation.y = Math.random() * Math.PI;
+            scene.add(group);
+        }
+
+        for(let i=0; i<40; i++) {
+            const angle = (i / 40) * Math.PI * 2;
+            const r = 105; 
+            const mx = Math.cos(angle) * r;
+            const mz = Math.sin(angle) * r;
+            createMountain(mx, mz, 0.8 + Math.random() * 0.5);
+            
+            // Put an ad at every other mountain facing inward
+            if (i % 2 === 0) {
+                createAdBillboard(mx, mz);
+            }
+        }
+
+        // --- THE WELL ---
+        const well = new THREE.Group();
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0x808080 });
+        const wellBase = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.2, 8), stoneMat);
+        wellBase.position.y = 0.6;
+        const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.3, 8, 8), stoneMat);
+        wellRim.rotation.x = Math.PI/2;
+        wellRim.position.y = 1.2;
+        const waterGeo = new THREE.CylinderGeometry(1.4, 1.4, 0.1, 8);
+        const waterMat = new THREE.MeshStandardMaterial({ 
+            color: 0x00aaff, transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0.5
+        });
+        const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+        waterMesh.position.y = 1.4;
+        well.add(wellBase, wellRim, waterMesh);
+        scene.add(well);
+
+        // --- SPLASH SYSTEM ---
+        const splashes = [];
+        const splashGeo = new THREE.SphereGeometry(0.1, 4, 4);
+        const splashMat = new THREE.MeshBasicMaterial({ color: 0x00ccff, transparent: true });
+
+        function createSplash() {
+            for(let i=0; i<8; i++) {
+                const s = new THREE.Mesh(splashGeo, splashMat.clone());
+                s.position.set(0, 1.0, 0);
+                scene.add(s);
+                splashes.push({
+                    mesh: s,
+                    vx: (Math.random() - 0.5) * 0.1,
+                    vy: 0.1 + Math.random() * 0.15,
+                    vz: (Math.random() - 0.5) * 0.1,
+                    life: 1.0
+                });
+            }
+        }
+
+        // --- STICK SYSTEM ---
+        const sticksOnGround = [];
+        const messageSticks = [];
+        let deerSticks = 0;
+        let wellSticks = 0;
+        const stickGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 4);
+        const stickMat = new THREE.MeshStandardMaterial({ color: 0x5C4033 });
+
+        function spawnSticks(count) {
+            for(let i=0; i<count; i++) {
+                const s = new THREE.Mesh(stickGeo, stickMat);
+                s.position.set((Math.random()-0.5)*80, 0.1, (Math.random()-0.5)*80);
+                s.rotation.set(Math.PI/2, Math.random()*Math.PI, 0);
+                scene.add(s);
+                sticksOnGround.push(s);
+            }
+        }
+        spawnSticks(30);
+
+        function displayMessage() {
+            messageSticks.forEach(s => scene.remove(s));
+            messageSticks.length = 0;
+            const stickCount = 40;
+            const radius = 4;
+            for(let i = 0; i < stickCount; i++) {
+                const s = new THREE.Mesh(stickGeo, stickMat);
+                const angle = (i / stickCount) * Math.PI * 2;
+                s.position.set(0, 2, 0);
+                s.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+                s.userData = {
+                    targetX: Math.cos(angle) * radius,
+                    targetZ: Math.sin(angle) * radius,
+                    angle: angle,
+                    speed: 0.5 + Math.random(),
+                    returning: false
+                };
+                scene.add(s);
+                messageSticks.push(s);
+            }
+            const messages = ["BE KIND", "STAY CALM", "KEEP GOING", "YOU ARE ENOUGH", "CHOOSE JOY", "BREATHE DEEP", "STAY CURIOUS", "BE BRAVE", "PEACE WITHIN", "TRUST YOURSELF", "START WHERE YOU ARE", "SPREAD LOVE", "BE PRESENT", "KEEP SHINING", "GROW AT YOUR PACE", "LIVE FULLY", "YOU MATTER", "BELIEVE IN YOU", "SMILE", "REST WELL"];
+            const textElement = document.getElementById('be-kind-msg');
+            textElement.innerText = messages[Math.floor(Math.random() * messages.length)];
+            textElement.style.opacity = "1";
+            setTimeout(() => {
+                messageSticks.forEach(s => s.userData.returning = true);
+                textElement.style.opacity = "0";
+            }, 6000);
+            setTimeout(() => {
+                messageSticks.forEach(s => scene.remove(s));
+                messageSticks.length = 0;
+            }, 8500);
+        }
+
+        // --- DEER ---
+        const deerRoot = new THREE.Group();
+        const deerVisuals = new THREE.Group();
+        scene.add(deerRoot);
+        deerRoot.add(deerVisuals);
+
+        const deerMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+        const detailMat = new THREE.MeshStandardMaterial({ color: 0x331a00 });
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 1.6), deerMat);
+        body.position.y = 1.3;
+        body.castShadow = true;
+        deerVisuals.add(body);
+
+        const neck = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.8, 0.35), deerMat);
+        neck.position.set(0, 1.9, 0.6);
+        deerVisuals.add(neck);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.8), deerMat);
+        head.position.set(0, 2.2, 0.9);
+        deerVisuals.add(head);
+
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.4), deerMat);
+        tail.position.set(0, 1.6, -0.8);
+        deerVisuals.add(tail);
+
+        const legs = [];
+        const legPos = [{x:0.25, z:0.5}, {x:-0.25, z:0.5}, {x:0.25, z:-0.5}, {x:-0.25, z:-0.5}];
+        legPos.forEach(p => {
+            const lGroup = new THREE.Group();
+            const lMesh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1, 0.15), detailMat);
+            lMesh.geometry.translate(0, -0.5, 0);
+            lGroup.add(lMesh);
+            const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.18), eyeMat);
+            hoof.position.y = -1;
+            lGroup.add(hoof);
+            lGroup.position.set(p.x, 1.1, p.z);
+            deerVisuals.add(lGroup);
+            legs.push(lGroup);
+        });
+
+        const backSticks = [];
+        for(let i=0; i<10; i++) {
+            const s = new THREE.Mesh(stickGeo, stickMat);
+            s.rotation.set(Math.random(), Math.random(), Math.random());
+            s.position.set((Math.random()-0.5)*0.4, 1.8, (Math.random()-0.5)*0.6);
+            s.visible = false;
+            deerVisuals.add(s);
+            backSticks.push(s);
+        }
+
+        // --- TREES ---
+        function createComplexTree(x, z, leafColor) {
+            const tree = new THREE.Group();
+            const type = Math.floor(Math.random() * 4); 
+            const trunkMat = new THREE.MeshStandardMaterial({color: 0x3d2b1f});
+            const foliageMat = new THREE.MeshStandardMaterial({color: leafColor, flatShading: true});
+            if (type === 0) {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.4, 4, 6), trunkMat);
+                trunk.position.y = 2; tree.add(trunk);
+                for(let i=0; i<5; i++) {
+                    const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 0), foliageMat);
+                    foliage.position.set(Math.cos(i)*1.5, 3.5 + Math.random(), Math.sin(i)*1.5);
+                    tree.add(foliage);
+                }
+            } else if (type === 1) {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 7, 5), trunkMat);
+                trunk.position.y = 3.5; tree.add(trunk);
+                for(let i=0; i<4; i++) {
+                    const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), foliageMat);
+                    foliage.position.set(0, 5 + i, 0); tree.add(foliage);
+                }
+            } else if (type === 2) {
+                for(let i=0; i<3; i++) {
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 3, 4), trunkMat);
+                    trunk.position.set(Math.cos(i)*0.5, 1.5, Math.sin(i)*0.5);
+                    trunk.rotation.z = (Math.random()-0.5)*0.4; tree.add(trunk);
+                    const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 0), foliageMat);
+                    foliage.position.set(trunk.position.x*2, 3, trunk.position.z*2); tree.add(foliage);
+                }
+            } else {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 2, 8), trunkMat);
+                trunk.position.y = 1; tree.add(trunk);
+                for(let i=0; i<12; i++) {
+                    const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 0), foliageMat);
+                    const angle = (i/12) * Math.PI * 2;
+                    foliage.position.set(Math.cos(angle)*3, 2 + Math.random(), Math.sin(angle)*3); tree.add(foliage);
+                }
+                const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(2, 0), foliageMat);
+                crown.position.y = 2.5; tree.add(crown);
+            }
+            tree.position.set(x, 0, z);
+            tree.rotation.y = Math.random() * Math.PI * 2;
+            scene.add(tree);
+        }
+        for(let i=0; i<50; i++) createComplexTree((Math.random()-0.5)*120, (Math.random()-0.5)*120, Math.random()>0.5?0xffb7c5:0xdda0dd);
+
+        const petals = [];
+        const petalMat = new THREE.MeshBasicMaterial({ color: 0xffc0cb, transparent: true, opacity: 0.8 });
+        for(let i=0; i<150; i++) {
+            const p = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), petalMat);
+            p.position.set((Math.random()-0.5)*60, 10 + Math.random()*10, (Math.random()-0.5)*60);
+            scene.add(p);
+            petals.push(p);
+        }
+
+        const dustPool = [];
+        function createDust(x, z) {
+            const d = new THREE.Mesh(new THREE.SphereGeometry(0.1, 4, 4), new THREE.MeshBasicMaterial({color: 0xeed9c4, transparent: true, opacity: 0.5}));
+            d.position.set(x, 0.1, z);
+            scene.add(d);
+            dustPool.push({mesh: d, life: 1.0});
+        }
+
+        const keys = {};
+        let verticalVelocity = 0;
+        let isGrounded = true;
+        const gravity = 0.012;
+        const jumpStrength = 0.3;
+
+        window.onkeydown = (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space' && isGrounded) {
+                verticalVelocity = jumpStrength;
+                isGrounded = false;
+            }
+        };
+        window.onkeyup = (e) => keys[e.code] = false;
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+            let isMoving = false;
+            let speed = keys['ShiftLeft'] ? 0.35 : 0.18;
+            const mapLimit = 98; 
+            const prevPos = deerRoot.position.clone();
+
+            if (keys['KeyW'] || keys['ArrowUp']) { deerRoot.translateZ(speed); isMoving = true; }
+            if (keys['KeyS'] || keys['ArrowDown']) { deerRoot.translateZ(-speed); isMoving = true; }
+            if (keys['KeyA'] || keys['ArrowLeft']) { deerRoot.rotation.y += 0.03; isMoving = true; }
+            if (keys['KeyD'] || keys['ArrowRight']) { deerRoot.rotation.y -= 0.03; isMoving = true; }
+
+            if (Math.abs(deerRoot.position.x) > mapLimit || Math.abs(deerRoot.position.z) > mapLimit) {
+                deerRoot.position.copy(prevPos);
+            }
+
+            if (!isGrounded) {
+                deerRoot.position.y += verticalVelocity;
+                verticalVelocity -= gravity;
+                if (deerRoot.position.y <= 0) {
+                    deerRoot.position.y = 0;
+                    isGrounded = true;
+                }
+            }
+
+            if (isMoving && isGrounded) {
+                const gait = elapsed * (keys['ShiftLeft'] ? 18 : 12);
+                deerVisuals.position.y = Math.abs(Math.sin(gait)) * 0.25;
+                legs.forEach((l, i) => {
+                    const off = (i === 0 || i === 3) ? 0 : Math.PI;
+                    l.rotation.x = Math.sin(gait + off) * 0.7;
+                    if(Math.sin(gait + off) > 0.95) createDust(deerRoot.position.x, deerRoot.position.z);
+                });
+            } else if (isGrounded) {
+                deerVisuals.position.y = THREE.MathUtils.lerp(deerVisuals.position.y, 0, 0.1);
+                legs.forEach(l => l.rotation.x *= 0.85);
+            }
+
+            messageSticks.forEach((s) => {
+                if (s.userData.returning) {
+                    s.position.lerp(new THREE.Vector3(0, 0, 0), 0.05);
+                    s.scale.multiplyScalar(0.95);
+                } else {
+                    const time = elapsed * 2;
+                    s.position.x = THREE.MathUtils.lerp(s.position.x, s.userData.targetX, 0.05);
+                    s.position.z = THREE.MathUtils.lerp(s.position.z, s.userData.targetZ, 0.05);
+                    s.position.y = 5 + Math.sin(time + s.userData.angle) * 0.5;
+                    s.rotation.y += 0.02; s.rotation.x += 0.01;
+                }
+            });
+
+            sticksOnGround.forEach((s, i) => {
+                if(deerSticks < 10 && deerRoot.position.distanceTo(s.position) < 1.5) {
+                    scene.remove(s); sticksOnGround.splice(i, 1);
+                    deerSticks++; document.getElementById('deer-count').innerText = deerSticks;
+                    backSticks.forEach((bs, idx) => bs.visible = idx < deerSticks);
+                }
+            });
+
+            if(deerRoot.position.distanceTo(well.position) < 2.5 && deerSticks > 0) {
+                const toDeposit = Math.min(deerSticks, 30 - wellSticks);
+                if (toDeposit > 0) createSplash();
+                wellSticks += toDeposit; deerSticks -= toDeposit;
+                document.getElementById('deer-count').innerText = deerSticks;
+                document.getElementById('well-count').innerText = wellSticks;
+                backSticks.forEach((bs, idx) => bs.visible = idx < deerSticks);
+                if(wellSticks >= 30) {
+                    displayMessage(); wellSticks = 0;
+                    document.getElementById('well-count').innerText = "0";
+                    spawnSticks(30);
+                }
+            }
+
+            waterMesh.scale.set(1 + Math.sin(elapsed * 2) * 0.02, 1, 1 + Math.cos(elapsed * 2) * 0.02);
+            for(let i=splashes.length-1; i>=0; i--) {
+                const s = splashes[i];
+                s.mesh.position.x += s.vx; s.mesh.position.y += s.vy; s.mesh.position.z += s.vz;
+                s.vy -= 0.01; s.life -= 0.02; s.mesh.material.opacity = s.life;
+                s.mesh.scale.setScalar(s.life);
+                if(s.life <= 0) { scene.remove(s.mesh); splashes.splice(i, 1); }
+            }
+
+            clouds.forEach(c => {
+                c.mesh.position.x += c.speed;
+                if(c.mesh.position.x > 100) c.mesh.position.x = -100;
+            });
+
+            if (Math.random() > 0.2) spawnSnowflake();
+            for(let i = snowParticles.length - 1; i >= 0; i--) {
+                const p = snowParticles[i];
+                p.mesh.position.y += p.velY; p.mesh.position.x += p.velX;
+                if (p.mesh.position.y < 0) { scene.remove(p.mesh); snowParticles.splice(i, 1); }
+            }
+
+            const camPos = new THREE.Vector3(0, 6, -13).applyQuaternion(deerRoot.quaternion).add(deerRoot.position);
+            camera.position.lerp(camPos, 0.08);
+            camera.lookAt(deerRoot.position.x, 2, deerRoot.position.z);
+
+            petals.forEach(p => { p.position.y -= 0.03; if(p.position.y < 0) p.position.y = 15; });
+            for(let i=dustPool.length-1; i>=0; i--) {
+                dustPool[i].life -= 0.03;
+                dustPool[i].mesh.scale.setScalar(dustPool[i].life);
+                if(dustPool[i].life <= 0) { scene.remove(dustPool[i].mesh); dustPool.splice(i, 1); }
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.onresize = () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        };
+    </script>
+</body>
+</html>
